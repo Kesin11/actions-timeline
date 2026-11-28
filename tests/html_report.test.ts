@@ -1,13 +1,89 @@
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
-import type { WorkflowRun } from "../src/github/github.ts";
+import { FileContent, type WorkflowRun } from "../src/github/github.ts";
 import {
   buildHtmlReportData,
   computeScaleSec,
   createHtmlReport,
 } from "../src/output/html/report.ts";
 import type { TimelineJobs } from "../src/models/types.ts";
+import { WorkflowModel } from "../src/models/workflow_file.ts";
+
+const makeWorkflowModel = (yamlContent: string): WorkflowModel =>
+  new WorkflowModel(
+    new FileContent({
+      type: "file",
+      size: yamlContent.length,
+      name: "ci.yml",
+      path: ".github/workflows/ci.yml",
+      content: Buffer.from(yamlContent, "utf8").toString("base64"),
+      sha: "abc123",
+      url: "https://api.github.com/repos/owner/repo/contents/.github/workflows/ci.yml",
+      git_url: null,
+      html_url: null,
+      download_url: null,
+    }),
+  );
+
+// changes -> ci -> actions-timeline, captured while actions-timeline is still
+// running its post step. `changes` is skipped on push events.
+const serialJobs: TimelineJobs = [
+  {
+    id: 1,
+    name: "changes",
+    status: "completed",
+    conclusion: "skipped",
+    created_at: "2026-01-01T00:00:00Z",
+    started_at: "2026-01-01T00:00:00Z",
+    completed_at: "2026-01-01T00:00:00Z",
+    steps: [],
+  },
+  {
+    id: 2,
+    name: "ci",
+    status: "completed",
+    conclusion: "success",
+    created_at: "2026-01-01T00:00:00Z",
+    started_at: "2026-01-01T00:00:02Z",
+    completed_at: "2026-01-01T00:02:22Z",
+    steps: [],
+  },
+  {
+    id: 3,
+    name: "actions-timeline",
+    status: "in_progress",
+    conclusion: null,
+    created_at: "2026-01-01T00:02:23Z",
+    started_at: "2026-01-01T00:02:26Z",
+    completed_at: null,
+    steps: [
+      {
+        name: "Set up job",
+        number: 1,
+        status: "completed",
+        conclusion: "success",
+        started_at: "2026-01-01T00:02:26Z",
+        completed_at: "2026-01-01T00:02:28Z",
+      },
+    ],
+  },
+];
+
+const serialWorkflowYaml = `
+name: CI
+jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+  ci:
+    needs: changes
+    if: \${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+  actions-timeline:
+    needs: ci
+    runs-on: ubuntu-latest
+`;
 
 const baseRun: WorkflowRun = {
   id: 1001,
@@ -118,7 +194,17 @@ test(buildHtmlReportData.name, async (t) => {
         },
       ];
 
-      const data = buildHtmlReportData(baseRun, jobs);
+      const data = buildHtmlReportData(baseRun, jobs, {
+        workflowModel: makeWorkflowModel(`
+name: CI
+jobs:
+  test:
+    runs-on: ubuntu-latest
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+`),
+      });
 
       assertEquals(data.wallSec, 90);
       assertEquals(data.scaleSec, 90);
@@ -267,7 +353,14 @@ test(buildHtmlReportData.name, async (t) => {
         },
       ];
 
-      const data = buildHtmlReportData(baseRun, jobs);
+      const data = buildHtmlReportData(baseRun, jobs, {
+        workflowModel: makeWorkflowModel(`
+name: CI
+jobs:
+  build:
+    runs-on: ubuntu-latest
+`),
+      });
       const job = data.jobs[0];
 
       assertEquals(job.rawStepCount, 3);
@@ -287,6 +380,78 @@ test(buildHtmlReportData.name, async (t) => {
       assertEquals(job.items[1].name, "Done");
     },
   );
+
+  await t.test("marks every job on the needs chain as CP", () => {
+    const data = buildHtmlReportData(baseRun, serialJobs, {
+      workflowModel: makeWorkflowModel(serialWorkflowYaml),
+    });
+
+    assertEquals(
+      {
+        criticalPathAvailable: data.criticalPathAvailable,
+        isCp: data.jobs.map((job) => [job.name, job.isCp]),
+      },
+      {
+        criticalPathAvailable: true,
+        isCp: [
+          ["changes", false],
+          ["ci", true],
+          ["actions-timeline", true],
+        ],
+      },
+    );
+  });
+
+  await t.test(
+    "does not mark any job as CP when the workflow file is unavailable",
+    () => {
+      const data = buildHtmlReportData(baseRun, serialJobs);
+
+      assertEquals(
+        {
+          criticalPathAvailable: data.criticalPathAvailable,
+          isCp: data.jobs.map((job) => [job.name, job.isCp]),
+        },
+        {
+          criticalPathAvailable: false,
+          isCp: [
+            ["changes", false],
+            ["ci", false],
+            ["actions-timeline", false],
+          ],
+        },
+      );
+    },
+  );
+});
+
+test("HTML report explains why the critical path is missing", async (t) => {
+  const cpNotice = "Critical path is not shown because the workflow file";
+  const cpControls = [
+    'data-expand="cp"',
+    'data-filter="cp"',
+    'class="sw sw-cp"',
+  ];
+
+  await t.test("without the workflow file", () => {
+    const html = createHtmlReport(baseRun, serialJobs);
+
+    assertEquals(
+      [html.includes(cpNotice), ...cpControls.map((c) => html.includes(c))],
+      [true, false, false, false],
+    );
+  });
+
+  await t.test("with the workflow file", () => {
+    const html = createHtmlReport(baseRun, serialJobs, {
+      workflowModel: makeWorkflowModel(serialWorkflowYaml),
+    });
+
+    assertEquals(
+      [html.includes(cpNotice), ...cpControls.map((c) => html.includes(c))],
+      [false, true, true, true],
+    );
+  });
 });
 
 test(createHtmlReport.name, () => {
@@ -371,7 +536,14 @@ test("HTML template script renders nested parallel composites without throwing",
     },
   ];
 
-  const html = createHtmlReport(baseRun, jobs);
+  const html = createHtmlReport(baseRun, jobs, {
+    workflowModel: makeWorkflowModel(`
+name: CI
+jobs:
+  build:
+    runs-on: ubuntu-latest
+`),
+  });
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assertEquals(scriptMatch !== null, true);
 

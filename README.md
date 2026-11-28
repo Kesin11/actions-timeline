@@ -96,7 +96,7 @@ Register this action before your main steps so its post-processing hook captures
 
 Depending on your repository settings, `actions: read` permission may be required to fetch workflow jobs and steps.
 
-`contents: read` permission is also needed to read the workflow YAML, which is used to expand composite actions and to follow `needs` when computing the critical path in the HTML report. Note that declaring `permissions` at the job level replaces the workflow-level permissions, so include `contents: read` explicitly, especially for private repositories:
+`contents: read` permission is also needed to read the workflow YAML, which is used to expand composite actions and to follow `needs` when computing the critical path in the HTML report. Without it, the HTML report does not show the critical path. Note that declaring `permissions` at the job level replaces the workflow-level permissions, so include `contents: read` explicitly, especially for private repositories:
 
 ```yaml
 jobs:

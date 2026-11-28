@@ -37,85 +37,25 @@ const makeJob = (
 
 test(computeCriticalPathJobIds.name, async (t) => {
   await t.test(
-    "picks the latest-finishing job when workflowModel is absent",
+    "picks only the latest-finishing job when no job has needs",
     () => {
+      const workflow = makeWorkflowModel(`
+name: CI
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
+`);
       const jobs = [
         makeJob({ id: 1, name: "lint", completed_at: "2026-01-01T00:01:00Z" }),
         makeJob({ id: 2, name: "test", completed_at: "2026-01-01T00:05:00Z" }),
         makeJob({ id: 3, name: "build", completed_at: "2026-01-01T00:03:00Z" }),
       ];
 
-      assertEquals(Array.from(computeCriticalPathJobIds(jobs)), [2]);
-    },
-  );
-
-  await t.test(
-    "infers upstream jobs from created_at when workflowModel is absent",
-    () => {
-      // changes (skipped) -> ci -> actions-timeline, where the workflow YAML
-      // could not be fetched (e.g. missing `contents: read` permission).
-      const jobs = [
-        makeJob({
-          id: 1,
-          name: "ci",
-          created_at: "2026-01-01T00:00:00Z",
-          started_at: "2026-01-01T00:00:02Z",
-          completed_at: "2026-01-01T00:02:22Z",
-        }),
-        makeJob({
-          id: 2,
-          name: "changes",
-          conclusion: "skipped",
-          created_at: "2026-01-01T00:00:00Z",
-          started_at: "2026-01-01T00:00:00Z",
-          completed_at: "2026-01-01T00:00:00Z",
-        }),
-        makeJob({
-          id: 3,
-          name: "actions-timeline",
-          status: "in_progress",
-          conclusion: null,
-          created_at: "2026-01-01T00:02:23Z",
-          started_at: "2026-01-01T00:02:26Z",
-          completed_at: null,
-          steps: [
-            {
-              name: "Set up job",
-              status: "completed",
-              conclusion: "success",
-              number: 1,
-              started_at: "2026-01-01T00:02:26Z",
-              completed_at: "2026-01-01T00:02:28Z",
-            },
-          ],
-        }),
-      ];
-
-      assertEquals(computeCriticalPathJobIds(jobs), new Set([3, 1]));
-    },
-  );
-
-  await t.test(
-    "does not infer upstream jobs that finished after the job was created",
-    () => {
-      const jobs = [
-        makeJob({
-          id: 1,
-          name: "lint",
-          created_at: "2026-01-01T00:00:00Z",
-          started_at: "2026-01-01T00:00:05Z",
-          completed_at: "2026-01-01T00:01:00Z",
-        }),
-        makeJob({
-          id: 2,
-          name: "test",
-          created_at: "2026-01-01T00:00:00Z",
-          started_at: "2026-01-01T00:01:30Z",
-          completed_at: "2026-01-01T00:03:00Z",
-        }),
-      ];
-
-      assertEquals(computeCriticalPathJobIds(jobs), new Set([2]));
+      assertEquals(Array.from(computeCriticalPathJobIds(jobs, workflow)), [2]);
     },
   );
 
