@@ -49,11 +49,48 @@ const pickLatestFinishingJob = (
   });
 };
 
+// `completed_at` / `created_at` have second precision, so a dependent job can
+// appear to be created slightly before its upstream job completed.
+const CREATED_AT_TOLERANCE_MS = 1000;
+
+type TimedJob = { job: TimelineJob; index: number; endMs: number };
+
+/**
+ * Fallback used when the workflow YAML is unavailable (e.g. the token lacks
+ * `contents: read`). GitHub creates a job with `needs` only after all of its
+ * dependencies have finished, so the latest-finishing job that ended before
+ * the current job was created is treated as its upstream dependency.
+ */
+const walkUpstreamByCreatedAt = (
+  sink: TimedJob,
+  timedJobs: readonly TimedJob[],
+  cpJobIds: Set<number>,
+): void => {
+  let current = sink;
+  while (true) {
+    const createdMs = parseTimestampMs(current.job.created_at);
+    if (createdMs === null) break;
+
+    const upstreamCandidates = timedJobs.filter(
+      (candidate) =>
+        !cpJobIds.has(candidate.job.id) &&
+        candidate.endMs <= createdMs + CREATED_AT_TOLERANCE_MS,
+    );
+
+    const next = pickLatestFinishingJob(upstreamCandidates);
+    if (next === undefined) break;
+
+    cpJobIds.add(next.job.id);
+    current = next;
+  }
+};
+
 /**
  * Computes the set of job IDs on the deterministic critical path.
  * Starts from the latest-finishing non-skipped job and walks upstream
  * through `needs` declared in the workflow YAML, choosing the latest-finishing
- * dependency at each hop.
+ * dependency at each hop. Without the workflow YAML, upstream jobs are
+ * inferred from each job's `created_at`.
  */
 export const computeCriticalPathJobIds = (
   jobs: TimelineJobs,
@@ -73,10 +110,11 @@ export const computeCriticalPathJobIds = (
   if (sink === undefined) return new Set<number>();
 
   const cpJobIds = new Set<number>([sink.job.id]);
-  if (workflowModel === undefined) return cpJobIds;
-
-  const jobModels = workflowModel.jobs;
-  if (jobModels.length === 0) return cpJobIds;
+  const jobModels = workflowModel?.jobs ?? [];
+  if (jobModels.length === 0) {
+    walkUpstreamByCreatedAt(sink, timedJobs, cpJobIds);
+    return cpJobIds;
+  }
 
   const jobIdToModel = new Map<number, JobModel>();
   const modelIdToTimedJobs = new Map<

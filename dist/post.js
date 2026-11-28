@@ -116210,6 +116210,21 @@ var pickLatestFinishingJob = (candidates) => {
     return current.index < best.index ? current : best;
   });
 };
+var CREATED_AT_TOLERANCE_MS = 1e3;
+var walkUpstreamByCreatedAt = (sink, timedJobs, cpJobIds) => {
+  let current = sink;
+  while (true) {
+    const createdMs = parseTimestampMs(current.job.created_at);
+    if (createdMs === null) break;
+    const upstreamCandidates = timedJobs.filter(
+      (candidate) => !cpJobIds.has(candidate.job.id) && candidate.endMs <= createdMs + CREATED_AT_TOLERANCE_MS
+    );
+    const next = pickLatestFinishingJob(upstreamCandidates);
+    if (next === void 0) break;
+    cpJobIds.add(next.job.id);
+    current = next;
+  }
+};
 var computeCriticalPathJobIds = (jobs, workflowModel) => {
   const timedJobs = jobs.map((job, index) => {
     const endMs = getJobEndMs(job);
@@ -116220,9 +116235,11 @@ var computeCriticalPathJobIds = (jobs, workflowModel) => {
   const sink = pickLatestFinishingJob(timedJobs);
   if (sink === void 0) return /* @__PURE__ */ new Set();
   const cpJobIds = /* @__PURE__ */ new Set([sink.job.id]);
-  if (workflowModel === void 0) return cpJobIds;
-  const jobModels = workflowModel.jobs;
-  if (jobModels.length === 0) return cpJobIds;
+  const jobModels = workflowModel?.jobs ?? [];
+  if (jobModels.length === 0) {
+    walkUpstreamByCreatedAt(sink, timedJobs, cpJobIds);
+    return cpJobIds;
+  }
   const jobIdToModel = /* @__PURE__ */ new Map();
   const modelIdToTimedJobs = /* @__PURE__ */ new Map();
   for (const entry of timedJobs) {
