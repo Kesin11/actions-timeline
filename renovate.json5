@@ -4,5 +4,6 @@
     'github>Kesin11/renovate-config:oss',
     ':prConcurrentLimit10',
     'schedule:weekends',
-  ]
+  ],
+  platformAutomerge: true,
 }
