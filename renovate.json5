@@ -5,5 +5,8 @@
     ':prConcurrentLimit10',
     'schedule:weekends',
   ],
+  constraints: {
+    ghActionsLock: 'v0.5.1',
+  },
   platformAutomerge: true,
 }
