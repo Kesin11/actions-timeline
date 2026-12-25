@@ -365,4 +365,55 @@ test("Action behavior contract", async (t) => {
       );
     },
   );
+
+  await t.test(
+    "warns that the critical path is unavailable when the workflow file cannot be read",
+    async () => {
+      const warnings: string[] = [];
+      const uploaded: string[] = [];
+      const summaryWriter = {
+        addRaw() {
+          return this;
+        },
+        async write() {
+          return undefined;
+        },
+      };
+      const client = {
+        ...fixtureClient(workflowRun, workflowJobs),
+        fetchWorkflowFiles: async () => {
+          throw new Error("Not Found");
+        },
+      } as unknown as Github;
+
+      await runActionPost({
+        createClient: () => client,
+        debug: () => {},
+        env: { GITHUB_JOB: "build", GITHUB_RUN_ATTEMPT: "1" },
+        getBooleanInput: (name) =>
+          name === "show-waiting-runner" || name === "output-html",
+        getInput: (name) => (name === "github-token" ? "fixture-token" : "20"),
+        info: () => {},
+        repository: { owner: "owner", repo: "example", runId: 1001 },
+        summary: summaryWriter,
+        uploadHtmlArtifact: async (html, artifactName) => {
+          uploaded.push(html);
+          return { artifactName, artifactId: 1, size: html.length };
+        },
+        wait: async () => {},
+        warning: (message) => warnings.push(message),
+      });
+
+      assertEquals(
+        warnings.at(-1),
+        `Could not read the workflow file "${workflowRun.path}", so the critical path is not shown in the HTML report. Grant "contents: read" permission to this job to enable it. (Not Found)`,
+      );
+      assertEquals(
+        uploaded[0]?.includes(
+          "Critical path is not shown because the workflow file",
+        ),
+        true,
+      );
+    },
+  );
 });

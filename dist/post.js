@@ -116220,7 +116220,6 @@ var computeCriticalPathJobIds = (jobs, workflowModel) => {
   const sink = pickLatestFinishingJob(timedJobs);
   if (sink === void 0) return /* @__PURE__ */ new Set();
   const cpJobIds = /* @__PURE__ */ new Set([sink.job.id]);
-  if (workflowModel === void 0) return cpJobIds;
   const jobModels = workflowModel.jobs;
   if (jobModels.length === 0) return cpJobIds;
   const jobIdToModel = /* @__PURE__ */ new Map();
@@ -116320,6 +116319,10 @@ var renderHtmlReport = (data) => {
   const compositeLegend = hasComposite ? '\n      <span class="lg"><span class="sw sw-comp"></span>Composite</span>' : "";
   const parallelLegend = hasParallel ? '\n      <span class="lg"><span class="sw sw-par"></span>Parallel</span>' : "";
   const waitCheckedAttr = data.showWaitingRunner ? " checked" : "";
+  const expandCpButton = data.criticalPathAvailable ? '<button type="button" class="btn is-active" data-expand="cp">Expand CP</button>\n          ' : "";
+  const cpFilterButton = data.criticalPathAvailable ? '\n          <button type="button" class="btn" data-filter="cp">CP only</button>' : "";
+  const cpLegend = data.criticalPathAvailable ? '\n      <span class="lg"><span class="sw sw-cp"></span><span class="cp-tag">CP</span>Critical Path</span>' : "";
+  const cpNotice = data.criticalPathAvailable ? "" : '\n    <div class="cp-notice" role="note">Critical path is not shown because the workflow file could not be read. Grant <code>contents: read</code> permission to the job running actions-timeline to enable it.</div>\n';
   const serializedData = serializeJsonForScript(data);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -116583,6 +116586,14 @@ var renderHtmlReport = (data) => {
   .sw-comp { background: var(--bar-composite-bg); border-top: 2px solid var(--bar-composite); border-left: 1.5px solid var(--bar-composite); border-right: 1.5px solid var(--bar-composite); height: 9px; border-radius: 2px 2px 0 0; }
   .sw-par { background: var(--bar-parallel-bg); border-top: 1.5px solid var(--bar-parallel); border-bottom: 1.5px solid var(--bar-parallel); border-left: 3px solid var(--bar-parallel); border-right: 1.5px dashed var(--bar-parallel); height: 9px; }
   .sw-cp { background: var(--bar-job); box-shadow: 0 0 0 1.5px var(--cp-bd); height: 8px; }
+
+  .cp-notice {
+    padding: 6px 16px;
+    background: var(--cp-bg);
+    border-bottom: 1px solid var(--border);
+    color: var(--cp-fg);
+    font-size: 12px;
+  }
 
   .ledger-scroll {
     max-height: calc(100vh - 185px);
@@ -117007,14 +117018,12 @@ var renderHtmlReport = (data) => {
     <div class="toolbar">
       <div class="tb-groups">
         <div class="tb-group" role="group" aria-label="Expand jobs">
-          <button type="button" class="btn is-active" data-expand="cp">Expand CP</button>
-          <button type="button" class="btn" data-expand="all">Expand all</button>
+          ${expandCpButton}<button type="button" class="btn" data-expand="all">Expand all</button>
           <button type="button" class="btn" data-expand="none">Collapse all</button>
         </div>
         <span class="tb-sep"></span>
         <div class="tb-group" role="group" aria-label="Filter jobs">
-          <button type="button" class="btn is-active" data-filter="all">All</button>
-          <button type="button" class="btn" data-filter="cp">CP only</button>
+          <button type="button" class="btn is-active" data-filter="all">All</button>${cpFilterButton}
           <button type="button" class="btn" data-filter="failed">Failed only</button>
         </div>
         <span class="tb-sep"></span>
@@ -117029,10 +117038,9 @@ var renderHtmlReport = (data) => {
     <div class="legend">
       <span class="lg"><span class="sw sw-job"></span>Job</span>
       <span class="lg"><span class="sw sw-wait"></span>Wait</span>
-      <span class="lg"><span class="sw sw-step"></span>Step</span>${compositeLegend}${parallelLegend}
-      <span class="lg"><span class="sw sw-cp"></span><span class="cp-tag">CP</span>Critical Path</span>
+      <span class="lg"><span class="sw sw-step"></span>Step</span>${compositeLegend}${parallelLegend}${cpLegend}
     </div>
-
+${cpNotice}
     <div class="ledger-scroll" id="ledgerScroll">
       <div class="ledger" id="ledger">
         <div class="row row-header">
@@ -117821,10 +117829,8 @@ var buildJobItems = (originMs, steps, isJobCp, jobEndSec) => {
 var getJobHtmlUrl = (job) => typeof job.html_url === "string" ? job.html_url : "";
 var buildHtmlReportData = (workflowRun, workflowJobs, options = {}) => {
   const originMs = parseMs(workflowRun.run_started_at) ?? 0;
-  const cpJobIds = computeCriticalPathJobIds(
-    workflowJobs,
-    options.workflowModel
-  );
+  const criticalPathAvailable = options.workflowModel !== void 0;
+  const cpJobIds = options.workflowModel === void 0 ? /* @__PURE__ */ new Set() : computeCriticalPathJobIds(workflowJobs, options.workflowModel);
   const jobs = workflowJobs.map((job) => {
     const conclusion = resolveConclusion(job.conclusion, job.status);
     const isSkip = conclusion === "skipped";
@@ -117883,6 +117889,7 @@ var buildHtmlReportData = (workflowRun, workflowJobs, options = {}) => {
   return {
     repo,
     showWaitingRunner: options.showWaitingRunner ?? true,
+    criticalPathAvailable,
     run: {
       id: workflowRun.id,
       run_number: runNumber,
@@ -118113,7 +118120,11 @@ async function runActionPost(dependencies = {}) {
   );
   if (outputHtml) {
     info2("Create HTML timeline report...");
-    const workflowModel = await fetchWorkflowModelSafe(client2, workflowRun);
+    const workflowModel = await fetchWorkflowModelSafe(
+      client2,
+      workflowRun,
+      warning2
+    );
     const html = createHtmlReport(workflowRun, jobs, {
       showWaitingRunner,
       workflowModel
@@ -118154,15 +118165,19 @@ async function runActionPost(dependencies = {}) {
   await summary2.write();
   info2("Complete!");
 }
-async function fetchWorkflowModelSafe(client2, workflowRun) {
+async function fetchWorkflowModelSafe(client2, workflowRun, warning2) {
   if (typeof client2.fetchWorkflowFiles !== "function") return void 0;
   try {
     const [fileContent] = await client2.fetchWorkflowFiles([workflowRun]);
-    return fileContent ? new WorkflowModel(fileContent) : void 0;
-  } catch {
-    return void 0;
+    if (fileContent) return new WorkflowModel(fileContent);
+    warning2(workflowFileUnavailableMessage(workflowRun));
+  } catch (error2) {
+    const message2 = error2 instanceof Error ? error2.message : String(error2);
+    warning2(`${workflowFileUnavailableMessage(workflowRun)} (${message2})`);
   }
+  return void 0;
 }
+var workflowFileUnavailableMessage = (workflowRun) => `Could not read the workflow file "${workflowRun.path}", so the critical path is not shown in the HTML report. Grant "contents: read" permission to this job to enable it.`;
 async function expandJobs(client2, workflowRun, parallelResult, expandCompositeActions, thresholdSec, info2) {
   if (!expandCompositeActions) return parallelResult.jobs;
   info2("Expanding composite action steps...");

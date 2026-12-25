@@ -54,10 +54,14 @@ const pickLatestFinishingJob = (
  * Starts from the latest-finishing non-skipped job and walks upstream
  * through `needs` declared in the workflow YAML, choosing the latest-finishing
  * dependency at each hop.
+ *
+ * The workflow YAML is required because the jobs API does not expose `needs`,
+ * and timestamps alone cannot tell a dependency apart from an unrelated job
+ * that happened to finish earlier.
  */
 export const computeCriticalPathJobIds = (
   jobs: TimelineJobs,
-  workflowModel?: WorkflowModel,
+  workflowModel: WorkflowModel,
 ): Set<number> => {
   const timedJobs = jobs
     .map((job, index) => {
@@ -73,8 +77,6 @@ export const computeCriticalPathJobIds = (
   if (sink === undefined) return new Set<number>();
 
   const cpJobIds = new Set<number>([sink.job.id]);
-  if (workflowModel === undefined) return cpJobIds;
-
   const jobModels = workflowModel.jobs;
   if (jobModels.length === 0) return cpJobIds;
 

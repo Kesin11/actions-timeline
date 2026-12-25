@@ -94,13 +94,16 @@ Register this action before your main steps so its post-processing hook captures
 > [!IMPORTANT]
 > **In some cases, the workflow requires `actions: read` permission.**
 
-Depending on your repository settings, `actions: read` permission may be required to fetch workflow jobs and steps:
+Depending on your repository settings, `actions: read` permission may be required to fetch workflow jobs and steps.
+
+`contents: read` permission is also needed to read the workflow YAML, which is used to expand composite actions and to follow `needs` when computing the critical path in the HTML report. Without it, the HTML report does not show the critical path. Note that declaring `permissions` at the job level replaces the workflow-level permissions, so include `contents: read` explicitly, especially for private repositories:
 
 ```yaml
 jobs:
   build:
     permissions:
       actions: read
+      contents: read
     runs-on: ubuntu-slim
     steps:
       - uses: Kesin11/actions-timeline@v2

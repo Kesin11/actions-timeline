@@ -123,7 +123,11 @@ export async function runActionPost(
 
   if (outputHtml) {
     info("Create HTML timeline report...");
-    const workflowModel = await fetchWorkflowModelSafe(client, workflowRun);
+    const workflowModel = await fetchWorkflowModelSafe(
+      client,
+      workflowRun,
+      warning,
+    );
     const html = createHtmlReport(workflowRun, jobs, {
       showWaitingRunner,
       workflowModel,
@@ -167,15 +171,22 @@ export async function runActionPost(
 async function fetchWorkflowModelSafe(
   client: Github,
   workflowRun: WorkflowRun,
+  warning: (message: string) => void,
 ): Promise<WorkflowModel | undefined> {
   if (typeof client.fetchWorkflowFiles !== "function") return undefined;
   try {
     const [fileContent] = await client.fetchWorkflowFiles([workflowRun]);
-    return fileContent ? new WorkflowModel(fileContent) : undefined;
-  } catch {
-    return undefined;
+    if (fileContent) return new WorkflowModel(fileContent);
+    warning(workflowFileUnavailableMessage(workflowRun));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    warning(`${workflowFileUnavailableMessage(workflowRun)} (${message})`);
   }
+  return undefined;
 }
+
+const workflowFileUnavailableMessage = (workflowRun: WorkflowRun): string =>
+  `Could not read the workflow file "${workflowRun.path}", so the critical path is not shown in the HTML report. Grant "contents: read" permission to this job to enable it.`;
 
 async function expandJobs(
   client: Github,
