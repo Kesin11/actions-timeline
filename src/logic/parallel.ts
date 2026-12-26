@@ -25,8 +25,7 @@ type WaitingMarker = {
 };
 
 type JobLogResult =
-  | { jobId: number; logText: string }
-  | { jobId: number; error: string };
+  { jobId: number; logText: string } | { jobId: number; error: string };
 
 export type ParallelExpansionWarning = {
   jobId: number;
