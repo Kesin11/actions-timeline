@@ -7,15 +7,15 @@ workflows:
         - 'actions/checkout@v7'
         - 'actions/download-artifact@v8'
         - 'actions/upload-artifact@v7'
-        - 'jdx/mise-action@v5.7.0'
+        - 'jdx/mise-action@v5.9.0'
         - 'k1low/octocov-action@v1'
     '.github/workflows/copilot-setup-steps.yml':
         - 'actions/checkout@v7'
-        - 'jdx/mise-action@v5.7.0'
+        - 'jdx/mise-action@v5.9.0'
     '.github/workflows/rebundle.yml':
         - 'actions/checkout@v7'
         - 'actions/create-github-app-token@v3'
-        - 'jdx/mise-action@v5.7.0'
+        - 'jdx/mise-action@v5.9.0'
     '.github/workflows/release.yml':
         - 'actions/checkout@v7'
         - 'actions/github-script@v9'
@@ -59,9 +59,9 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'jdx/mise-action@v5.7.0':
-        ref: 'v5.7.0'
-        commit: 'sha1-c722c743dbd892aaee8cd40b27c07c71f159aa28'
+    'jdx/mise-action@v5.9.0':
+        ref: 'v5.9.0'
+        commit: 'sha1-186c1e6956aee58542de6e7351b962c1cfdb5f59'
         owner_id: 216188
         repo_id: 738284564
     'k1low/gh-setup@5fb38d34ea857e5a942b6fe10f1723e55055f6c0':
