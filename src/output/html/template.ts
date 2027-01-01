@@ -79,6 +79,18 @@ export const renderHtmlReport = (data: HtmlReportData): string => {
     ? '\n      <span class="lg"><span class="sw sw-par"></span>Parallel</span>'
     : "";
   const waitCheckedAttr = data.showWaitingRunner ? " checked" : "";
+  const expandCpButton = data.criticalPathAvailable
+    ? '<button type="button" class="btn is-active" data-expand="cp">Expand CP</button>\n          '
+    : "";
+  const cpFilterButton = data.criticalPathAvailable
+    ? '\n          <button type="button" class="btn" data-filter="cp">CP only</button>'
+    : "";
+  const cpLegend = data.criticalPathAvailable
+    ? '\n      <span class="lg"><span class="sw sw-cp"></span><span class="cp-tag">CP</span>Critical Path</span>'
+    : "";
+  const cpNotice = data.criticalPathAvailable
+    ? ""
+    : '\n    <div class="cp-notice" role="note">Critical path is not shown because the workflow file could not be read. Grant <code>contents: read</code> permission to the job running actions-timeline to enable it.</div>\n';
   const serializedData = serializeJsonForScript(data);
 
   return `<!DOCTYPE html>
@@ -343,6 +355,14 @@ export const renderHtmlReport = (data: HtmlReportData): string => {
   .sw-comp { background: var(--bar-composite-bg); border-top: 2px solid var(--bar-composite); border-left: 1.5px solid var(--bar-composite); border-right: 1.5px solid var(--bar-composite); height: 9px; border-radius: 2px 2px 0 0; }
   .sw-par { background: var(--bar-parallel-bg); border-top: 1.5px solid var(--bar-parallel); border-bottom: 1.5px solid var(--bar-parallel); border-left: 3px solid var(--bar-parallel); border-right: 1.5px dashed var(--bar-parallel); height: 9px; }
   .sw-cp { background: var(--bar-job); box-shadow: 0 0 0 1.5px var(--cp-bd); height: 8px; }
+
+  .cp-notice {
+    padding: 6px 16px;
+    background: var(--cp-bg);
+    border-bottom: 1px solid var(--border);
+    color: var(--cp-fg);
+    font-size: 12px;
+  }
 
   .ledger-scroll {
     max-height: calc(100vh - 185px);
@@ -767,14 +787,12 @@ export const renderHtmlReport = (data: HtmlReportData): string => {
     <div class="toolbar">
       <div class="tb-groups">
         <div class="tb-group" role="group" aria-label="Expand jobs">
-          <button type="button" class="btn is-active" data-expand="cp">Expand CP</button>
-          <button type="button" class="btn" data-expand="all">Expand all</button>
+          ${expandCpButton}<button type="button" class="btn" data-expand="all">Expand all</button>
           <button type="button" class="btn" data-expand="none">Collapse all</button>
         </div>
         <span class="tb-sep"></span>
         <div class="tb-group" role="group" aria-label="Filter jobs">
-          <button type="button" class="btn is-active" data-filter="all">All</button>
-          <button type="button" class="btn" data-filter="cp">CP only</button>
+          <button type="button" class="btn is-active" data-filter="all">All</button>${cpFilterButton}
           <button type="button" class="btn" data-filter="failed">Failed only</button>
         </div>
         <span class="tb-sep"></span>
@@ -789,10 +807,9 @@ export const renderHtmlReport = (data: HtmlReportData): string => {
     <div class="legend">
       <span class="lg"><span class="sw sw-job"></span>Job</span>
       <span class="lg"><span class="sw sw-wait"></span>Wait</span>
-      <span class="lg"><span class="sw sw-step"></span>Step</span>${compositeLegend}${parallelLegend}
-      <span class="lg"><span class="sw sw-cp"></span><span class="cp-tag">CP</span>Critical Path</span>
+      <span class="lg"><span class="sw sw-step"></span>Step</span>${compositeLegend}${parallelLegend}${cpLegend}
     </div>
-
+${cpNotice}
     <div class="ledger-scroll" id="ledgerScroll">
       <div class="ledger" id="ledger">
         <div class="row row-header">

@@ -37,15 +37,25 @@ const makeJob = (
 
 test(computeCriticalPathJobIds.name, async (t) => {
   await t.test(
-    "picks the latest-finishing job when workflowModel is absent",
+    "picks only the latest-finishing job when no job has needs",
     () => {
+      const workflow = makeWorkflowModel(`
+name: CI
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
+`);
       const jobs = [
         makeJob({ id: 1, name: "lint", completed_at: "2026-01-01T00:01:00Z" }),
         makeJob({ id: 2, name: "test", completed_at: "2026-01-01T00:05:00Z" }),
         makeJob({ id: 3, name: "build", completed_at: "2026-01-01T00:03:00Z" }),
       ];
 
-      assertEquals(Array.from(computeCriticalPathJobIds(jobs)), [2]);
+      assertEquals(Array.from(computeCriticalPathJobIds(jobs, workflow)), [2]);
     },
   );
 

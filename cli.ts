@@ -81,14 +81,19 @@ export function createProgram(): Command {
 async function fetchWorkflowModelSafe(
   client: Github,
   workflowRun: WorkflowRun,
+  warn: (message: string) => void,
 ): Promise<WorkflowModel | undefined> {
   if (typeof client.fetchWorkflowFiles !== "function") return undefined;
+  const unavailableMessage = `Warning: Could not read the workflow file "${workflowRun.path}", so the critical path is not shown in the HTML report. Make sure the token can read repository contents.`;
   try {
     const [fileContent] = await client.fetchWorkflowFiles([workflowRun]);
-    return fileContent ? new WorkflowModel(fileContent) : undefined;
-  } catch {
-    return undefined;
+    if (fileContent) return new WorkflowModel(fileContent);
+    warn(unavailableMessage);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    warn(`${unavailableMessage} (${message})`);
   }
+  return undefined;
 }
 
 export async function runCli(
@@ -146,7 +151,11 @@ export async function runCli(
     options.format === "html"
       ? createHtmlReport(workflowRun, jobs, {
           showWaitingRunner: options.showWaitingRunner,
-          workflowModel: await fetchWorkflowModelSafe(client, workflowRun),
+          workflowModel: await fetchWorkflowModelSafe(
+            client,
+            workflowRun,
+            warn,
+          ),
         })
       : createMermaid(workflowRun, jobs, {
           showWaitingRunner: options.showWaitingRunner,

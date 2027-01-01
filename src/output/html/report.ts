@@ -59,6 +59,7 @@ export type HtmlJobData = {
 export type HtmlReportData = {
   repo: string;
   showWaitingRunner: boolean;
+  criticalPathAvailable: boolean;
   run: {
     id: number;
     run_number: number;
@@ -326,10 +327,13 @@ export const buildHtmlReportData = (
   options: HtmlReportOptions = {},
 ): HtmlReportData => {
   const originMs = parseMs(workflowRun.run_started_at) ?? 0;
-  const cpJobIds = computeCriticalPathJobIds(
-    workflowJobs,
-    options.workflowModel,
-  );
+  // Without the workflow YAML there is no `needs` information, so the
+  // critical path cannot be determined and is not shown at all.
+  const criticalPathAvailable = options.workflowModel !== undefined;
+  const cpJobIds =
+    options.workflowModel === undefined
+      ? new Set<number>()
+      : computeCriticalPathJobIds(workflowJobs, options.workflowModel);
 
   const jobs: HtmlJobData[] = workflowJobs.map((job) => {
     const conclusion = resolveConclusion(job.conclusion, job.status);
@@ -426,6 +430,7 @@ export const buildHtmlReportData = (
   return {
     repo,
     showWaitingRunner: options.showWaitingRunner ?? true,
+    criticalPathAvailable,
     run: {
       id: workflowRun.id,
       run_number: runNumber,
