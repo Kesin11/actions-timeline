@@ -33,7 +33,7 @@
     "typescript": "^7.1.2"
   },
   "overrides": {
-    "glob": "15.0.14",
+    "glob": "15.0.20",
     "minimatch": "11.0.25"
   }
 }
